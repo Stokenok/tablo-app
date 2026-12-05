@@ -1,0 +1,9 @@
+{
+  "appId": "app.tablo.tournaments",
+  "appName": "Табло",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#0f172a"
+  }
+}
