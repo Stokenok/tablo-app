@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Calendar,
   Check,
   ChevronRight,
@@ -33,6 +34,7 @@ interface ArchiveViewProps {
   onOpenInManager: (tournamentId: string) => void;
   onRenameTournament?: (tournamentId: string, newTitle: string) => void;
   onRequestDeleteTournament: (tournament: Tournament) => void;
+  onRequestMoveTournament?: (tournament: Tournament) => void;
   onOpenShare: (payload: SharePayload) => void;
 }
 
@@ -47,6 +49,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   onOpenInManager,
   onRenameTournament,
   onRequestDeleteTournament,
+  onRequestMoveTournament,
   onOpenShare,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -225,7 +228,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             <span>До списку турнірів</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onRequestMoveTournament && (
+              <button
+                type="button"
+                onClick={() => onRequestMoveTournament(selectedTournament)}
+                className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ArrowRightLeft className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>Перенести</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenInManager(selectedTournament.id)}
@@ -907,6 +920,18 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     )}
                   </div>
                 </button>
+                {onRequestMoveTournament && (
+                  <div className="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => onRequestMoveTournament(t)}
+                      className="min-h-[36px] px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                      <span>Перенести в інший профіль</span>
+                    </button>
+                  </div>
+                )}
               </article>
             );
           })}

@@ -377,3 +377,177 @@ export function mergeAppData(
     summary,
   };
 }
+
+export interface MoveTournamentOptions {
+  tournamentId: string;
+  targetProfileId: string;
+  updateSportName?: boolean;
+  switchToTargetProfile?: boolean;
+  makeId?: (prefix: string) => string;
+}
+
+export function moveTournamentToProfile(
+  data: AppData,
+  options: MoveTournamentOptions
+): AppData {
+  const {
+    tournamentId,
+    targetProfileId,
+    updateSportName = true,
+    switchToTargetProfile = false,
+    makeId = (prefix: string) =>
+      `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  } = options;
+
+  const tournament = data.tournaments.find((t) => t.id === tournamentId);
+  const targetProfile = data.profiles.find((p) => p.id === targetProfileId);
+  if (!tournament || !targetProfile || tournament.profileId === targetProfileId) {
+    return data;
+  }
+
+  const sourceProfileId = tournament.profileId;
+  const remainingSourceTournaments = data.tournaments.filter(
+    (t) => t.id !== tournamentId && t.profileId === sourceProfileId
+  );
+
+  // Identify players and permanent teams still used by other tournaments in the source profile
+  const stillUsedSourcePlayerIds = new Set<string>();
+  const stillUsedSourcePermTeamIds = new Set<string>();
+  for (const t of remainingSourceTournaments) {
+    for (const tm of t.teams) {
+      if (tm.permanentTeamId) stillUsedSourcePermTeamIds.add(tm.permanentTeamId);
+      for (const m of tm.members) {
+        stillUsedSourcePlayerIds.add(m.playerId);
+      }
+    }
+  }
+
+  // Collect players and permanent teams referenced in the moved tournament
+  const movedPlayerNames = new Map<string, string>();
+  const movedPermTeamNames = new Map<string, string>();
+  for (const tm of tournament.teams) {
+    if (tm.permanentTeamId) {
+      movedPermTeamNames.set(tm.permanentTeamId, tm.name);
+    }
+    for (const m of tm.members) {
+      movedPlayerNames.set(m.playerId, m.playerName);
+    }
+  }
+
+  let nextPlayers = data.players.map((p) => ({ ...p }));
+  const playerIdMap = new Map<string, string>();
+  const playerIdsToRemoveFromSource = new Set<string>();
+
+  for (const [oldPid, fallbackName] of movedPlayerNames.entries()) {
+    const sourcePlayer = nextPlayers.find((p) => p.id === oldPid);
+    const displayName = sourcePlayer?.name ?? fallbackName;
+    const existingTarget = nextPlayers.find(
+      (p) => p.profileId === targetProfileId && norm(p.name) === norm(displayName)
+    );
+    const usedElsewhereInSource = stillUsedSourcePlayerIds.has(oldPid);
+
+    if (existingTarget) {
+      playerIdMap.set(oldPid, existingTarget.id);
+      if (sourcePlayer && sourcePlayer.profileId === sourceProfileId && !usedElsewhereInSource) {
+        playerIdsToRemoveFromSource.add(sourcePlayer.id);
+      }
+    } else if (sourcePlayer && sourcePlayer.profileId === sourceProfileId && !usedElsewhereInSource) {
+      // Move player cleanly out of source profile into target profile
+      nextPlayers = nextPlayers.map((p) =>
+        p.id === sourcePlayer.id ? { ...p, profileId: targetProfileId } : p
+      );
+      playerIdMap.set(oldPid, sourcePlayer.id);
+    } else if (sourcePlayer) {
+      // Clone for target profile while preserving source profile copy for remaining tournaments
+      const clonedId = makeId('pl');
+      nextPlayers.push({
+        ...sourcePlayer,
+        id: clonedId,
+        profileId: targetProfileId,
+      });
+      playerIdMap.set(oldPid, clonedId);
+    }
+  }
+
+  if (playerIdsToRemoveFromSource.size > 0) {
+    nextPlayers = nextPlayers.filter((p) => !playerIdsToRemoveFromSource.has(p.id));
+  }
+
+  let nextPermTeams = data.permanentTeams.map((pt) => ({ ...pt }));
+  const permTeamIdMap = new Map<string, string>();
+  const teamIdsToRemoveFromSource = new Set<string>();
+
+  for (const [oldTeamId, fallbackName] of movedPermTeamNames.entries()) {
+    const sourceTeam = nextPermTeams.find((pt) => pt.id === oldTeamId);
+    const displayName = sourceTeam?.name ?? fallbackName;
+    const existingTarget = nextPermTeams.find(
+      (pt) => pt.profileId === targetProfileId && norm(pt.name) === norm(displayName)
+    );
+    const usedElsewhereInSource = stillUsedSourcePermTeamIds.has(oldTeamId);
+
+    if (existingTarget) {
+      permTeamIdMap.set(oldTeamId, existingTarget.id);
+      if (sourceTeam && sourceTeam.profileId === sourceProfileId && !usedElsewhereInSource) {
+        teamIdsToRemoveFromSource.add(sourceTeam.id);
+      }
+    } else if (sourceTeam && sourceTeam.profileId === sourceProfileId && !usedElsewhereInSource) {
+      // Move permanent team cleanly out of source profile into target profile
+      nextPermTeams = nextPermTeams.map((pt) =>
+        pt.id === sourceTeam.id ? { ...pt, profileId: targetProfileId } : pt
+      );
+      permTeamIdMap.set(oldTeamId, sourceTeam.id);
+    } else if (sourceTeam) {
+      const clonedId = makeId('pt');
+      nextPermTeams.push({
+        ...sourceTeam,
+        id: clonedId,
+        profileId: targetProfileId,
+      });
+      permTeamIdMap.set(oldTeamId, clonedId);
+    }
+  }
+
+  if (teamIdsToRemoveFromSource.size > 0) {
+    nextPermTeams = nextPermTeams.filter((pt) => !teamIdsToRemoveFromSource.has(pt.id));
+  }
+
+  const nextTournaments = data.tournaments.map((t) => {
+    if (t.id !== tournamentId) return t;
+    return {
+      ...t,
+      profileId: targetProfileId,
+      sportName: updateSportName ? targetProfile.sportName : t.sportName,
+      teams: t.teams.map((tm) => ({
+        ...tm,
+        permanentTeamId: tm.permanentTeamId
+          ? permTeamIdMap.get(tm.permanentTeamId) ?? tm.permanentTeamId
+          : undefined,
+        members: tm.members.map((m) => ({
+          ...m,
+          playerId: playerIdMap.get(m.playerId) ?? m.playerId,
+        })),
+      })),
+    };
+  });
+
+  const nextActiveProfileId = switchToTargetProfile
+    ? targetProfileId
+    : data.activeProfileId;
+
+  let nextActiveTournamentId = data.activeTournamentId;
+  if (switchToTargetProfile) {
+    nextActiveTournamentId = tournamentId;
+  } else if (data.activeTournamentId === tournamentId) {
+    nextActiveTournamentId = remainingSourceTournaments[0]?.id ?? null;
+  }
+
+  return {
+    ...data,
+    activeProfileId: nextActiveProfileId,
+    activeTournamentId: nextActiveTournamentId,
+    players: nextPlayers,
+    permanentTeams: nextPermTeams,
+    tournaments: nextTournaments,
+  };
+}
+

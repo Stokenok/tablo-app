@@ -17,7 +17,7 @@ import {
   getTournamentPlayerRows,
   getTournamentTeamRegularPlayers,
 } from './standings';
-import { mergeAppData } from './merge';
+import { mergeAppData, moveTournamentToProfile } from './merge';
 import { migrateAppData } from '../storage/db';
 import type { AppData, Player, Round, Tournament, TournamentTeam } from '../types';
 
@@ -831,6 +831,170 @@ test('getTournamentTeamRegularPlayers excludes 1-2 match temporary players while
   const shortT2Regulars = getTournamentTeamRegularPlayers(shortTournament, shortTournament.teams[1], players);
   assert.deepEqual(shortT2Regulars, ['Максим Савченко']);
 });
+
+test('moveTournamentToProfile moves tournament out of source profile completely while preserving shared source roster', () => {
+  const data: AppData = migrateAppData({
+    version: 2,
+    profiles: [
+      { id: 'prof-football', name: 'Футбол', sportName: 'Футбол', defaultPresetId: 'preset-football', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'prof-basketball', name: 'Баскетбол', sportName: 'Баскетбол', defaultPresetId: 'preset-basketball', createdAt: '2026-12-01T10:00:00.000Z' },
+    ],
+    activeProfileId: 'prof-football',
+    presets: [],
+    players: [
+      { id: 'p-only', profileId: 'prof-football', name: 'Лише Перенесений', isActive: true, createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'p-shared', profileId: 'prof-football', name: 'Спільний У Старому', isActive: true, createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'p-dup-src', profileId: 'prof-football', name: 'Олег', isActive: true, createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'p-dup-tgt', profileId: 'prof-basketball', name: '  олег ', isActive: true, createdAt: '2026-12-01T10:00:00.000Z' },
+    ],
+    permanentTeams: [
+      { id: 'pt-only', profileId: 'prof-football', name: 'Баскет Зірки', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'pt-shared', profileId: 'prof-football', name: 'ФК Залишок', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'pt-dup-src', profileId: 'prof-football', name: 'Сокіл', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'pt-dup-tgt', profileId: 'prof-basketball', name: 'Сокіл', createdAt: '2026-12-01T10:00:00.000Z' },
+    ],
+    tournaments: [
+      {
+        id: 't-moved',
+        profileId: 'prof-football',
+        title: 'Зіграний баскетбол не там',
+        createdAt: '2026-12-02T18:00:00.000Z',
+        sportPresetId: 'preset-basketball',
+        sportName: 'Футбол',
+        winPoints: 2,
+        drawPoints: 1,
+        lossPoints: 0,
+        tiebreaker: 'diff_first',
+        teams: [
+          {
+            id: 'tm-1',
+            name: 'Баскет Зірки',
+            permanentTeamId: 'pt-only',
+            members: [
+              { playerId: 'p-only', playerName: 'Лише Перенесений', fromMatchNumber: 1, toMatchNumber: null },
+              { playerId: 'p-shared', playerName: 'Спільний У Старому', fromMatchNumber: 1, toMatchNumber: null },
+            ],
+          },
+          {
+            id: 'tm-2',
+            name: 'Сокіл',
+            permanentTeamId: 'pt-dup-src',
+            members: [
+              { playerId: 'p-dup-src', playerName: 'Олег', fromMatchNumber: 1, toMatchNumber: null },
+            ],
+          },
+        ],
+        rounds: [
+          {
+            roundNumber: 1,
+            matches: [
+              { id: 'm1', matchNumber: 1, roundNumber: 1, homeTeamId: 'tm-1', awayTeamId: 'tm-2', homeScore: 21, awayScore: 15 },
+            ],
+          },
+        ],
+        status: 'completed',
+      },
+      {
+        id: 't-stay-football',
+        profileId: 'prof-football',
+        title: 'Справжній футбол',
+        createdAt: '2026-12-03T18:00:00.000Z',
+        sportPresetId: 'preset-football',
+        sportName: 'Футбол',
+        winPoints: 3,
+        drawPoints: 1,
+        lossPoints: 0,
+        tiebreaker: 'h2h_first',
+        teams: [
+          {
+            id: 'tf-1',
+            name: 'ФК Залишок',
+            permanentTeamId: 'pt-shared',
+            members: [
+              { playerId: 'p-shared', playerName: 'Спільний У Старому', fromMatchNumber: 1, toMatchNumber: null },
+            ],
+          },
+          { id: 'tf-2', name: 'Гості', members: [] },
+        ],
+        rounds: [
+          {
+            roundNumber: 1,
+            matches: [
+              { id: 'mf1', matchNumber: 1, roundNumber: 1, homeTeamId: 'tf-1', awayTeamId: 'tf-2', homeScore: 3, awayScore: 1 },
+            ],
+          },
+        ],
+        status: 'completed',
+      },
+    ],
+    activeTournamentId: 't-moved',
+    settings: { theme: 'light', googleClientId: '', askProfileOnLaunch: true },
+  });
+
+  // 1) Move without switching profile first: source activeTournamentId must fall back to remaining football tournament
+  let seq = 1;
+  const stayed = moveTournamentToProfile(data, {
+    tournamentId: 't-moved',
+    targetProfileId: 'prof-basketball',
+    updateSportName: true,
+    switchToTargetProfile: false,
+    makeId: (prefix) => `${prefix}-clone-${seq++}`,
+  });
+
+  assert.equal(stayed.activeProfileId, 'prof-football');
+  assert.equal(stayed.activeTournamentId, 't-stay-football');
+
+  const sourceTournaments = stayed.tournaments.filter((t) => t.profileId === 'prof-football');
+  const targetTournaments = stayed.tournaments.filter((t) => t.profileId === 'prof-basketball');
+  assert.deepEqual(sourceTournaments.map((t) => t.id), ['t-stay-football']);
+  assert.deepEqual(targetTournaments.map((t) => t.id), ['t-moved']);
+
+  const movedTour = targetTournaments[0];
+  assert.equal(movedTour.sportName, 'Баскетбол');
+
+  // Exclusive player 'p-only' and exclusive team 'pt-only' vanished from Football and entered Basketball
+  const footballPlayerIds = stayed.players.filter((p) => p.profileId === 'prof-football').map((p) => p.id);
+  const basketballPlayers = stayed.players.filter((p) => p.profileId === 'prof-basketball');
+  assert.equal(footballPlayerIds.includes('p-only'), false);
+  assert.equal(footballPlayerIds.includes('p-dup-src'), false);
+  assert.equal(footballPlayerIds.includes('p-shared'), true);
+
+  // 'Олег' deduplicated into existing Basketball player 'p-dup-tgt' instead of creating duplicate
+  assert.equal(basketballPlayers.filter((p) => p.name.trim().toLowerCase() === 'олег').length, 1);
+  assert.equal(basketballPlayers.some((p) => p.id === 'p-only'), true);
+  // Shared player cloned for Basketball so Football's own player stays untouched
+  const clonedShared = basketballPlayers.find((p) => p.name === 'Спільний У Старому');
+  assert.ok(clonedShared);
+  assert.notEqual(clonedShared.id, 'p-shared');
+
+  // Permanent teams cleaned from source & deduplicated in target
+  const footballTeamIds = stayed.permanentTeams.filter((pt) => pt.profileId === 'prof-football').map((pt) => pt.id);
+  const basketballTeams = stayed.permanentTeams.filter((pt) => pt.profileId === 'prof-basketball');
+  assert.deepEqual(footballTeamIds, ['pt-shared']);
+  assert.equal(basketballTeams.filter((pt) => pt.name === 'Сокіл').length, 1);
+  assert.equal(basketballTeams.some((pt) => pt.id === 'pt-only'), true);
+
+  // Remapped member/team links inside moved tournament point to Basketball entities
+  assert.equal(movedTour.teams[1].permanentTeamId, 'pt-dup-tgt');
+  assert.equal(movedTour.teams[1].members[0].playerId, 'p-dup-tgt');
+  assert.equal(movedTour.teams[0].members[1].playerId, clonedShared.id);
+
+  // Cumulative stats in Football have ZERO trace of moved tournament or 'Лише Перенесений'
+  const footballStats = calculateCumulativePlayerStats(sourceTournaments, stayed.players.filter((p) => p.profileId === 'prof-football'));
+  assert.deepEqual(footballStats.map((s) => s.playerName), ['Спільний У Старому']);
+  assert.equal(footballStats[0].played, 1);
+
+  // 2) Move with switchToTargetProfile: true updates activeProfileId and activeTournamentId
+  const switched = moveTournamentToProfile(data, {
+    tournamentId: 't-moved',
+    targetProfileId: 'prof-basketball',
+    updateSportName: true,
+    switchToTargetProfile: true,
+  });
+  assert.equal(switched.activeProfileId, 'prof-basketball');
+  assert.equal(switched.activeTournamentId, 't-moved');
+});
+
 
 
 

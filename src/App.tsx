@@ -26,7 +26,7 @@ import {
   removeMatchFromTournament,
   removeTeamFromTournament,
 } from './domain/scheduler';
-import { mergeAppData } from './domain/merge';
+import { mergeAppData, moveTournamentToProfile } from './domain/merge';
 import { formatDefaultTournamentTitle } from './domain/presets';
 import {
   loadFromIndexedDB,
@@ -48,6 +48,7 @@ import { AddTeamModal, type AddTeamInput } from './components/AddTeamModal';
 import { ShareModal, type SharePayload } from './components/ShareModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ProfileSwitcherModal } from './components/ProfileSwitcherModal';
+import { MoveTournamentModal } from './components/MoveTournamentModal';
 
 type NavSection = 'tournaments' | 'archive' | 'stats' | 'database' | 'settings';
 
@@ -67,6 +68,8 @@ export default function App() {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [rosterTeamId, setRosterTeamId] = useState<string | null>(null);
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
+  const [moveTournamentTarget, setMoveTournamentTarget] =
+    useState<Tournament | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
     null
   );
@@ -568,6 +571,24 @@ export default function App() {
     }
   };
 
+  const handleMoveTournament = (opts: {
+    tournamentId: string;
+    targetProfileId: string;
+    updateSportName: boolean;
+    switchToTargetProfile: boolean;
+  }) => {
+    setAppData((prev) =>
+      moveTournamentToProfile(prev, {
+        tournamentId: opts.tournamentId,
+        targetProfileId: opts.targetProfileId,
+        updateSportName: opts.updateSportName,
+        switchToTargetProfile: opts.switchToTargetProfile,
+        makeId: makeUid,
+      })
+    );
+    setMoveTournamentTarget(null);
+  };
+
   const handleRequestDeleteTournament = (tournament: Tournament) => {
     setPendingConfirm({
       title: 'Видалити турнір?',
@@ -895,6 +916,7 @@ export default function App() {
             onUpdateMatchScore={handleUpdateMatchScore}
             onToggleTournamentStatus={handleToggleTournamentStatus}
             onRequestDeleteTournament={handleRequestDeleteTournament}
+            onRequestMoveTournament={(t) => setMoveTournamentTarget(t)}
             onOpenShare={(payload) => setSharePayload(payload)}
             onOpenArchive={() => setSection('archive')}
           />
@@ -911,6 +933,7 @@ export default function App() {
             }}
             onRenameTournament={handleRenameTournament}
             onRequestDeleteTournament={handleRequestDeleteTournament}
+            onRequestMoveTournament={(t) => setMoveTournamentTarget(t)}
             onOpenShare={(payload) => setSharePayload(payload)}
           />
         )}
@@ -1079,6 +1102,14 @@ export default function App() {
       <ShareModal
         payload={sharePayload}
         onClose={() => setSharePayload(null)}
+      />
+
+      <MoveTournamentModal
+        open={moveTournamentTarget !== null}
+        tournament={moveTournamentTarget}
+        profiles={appData.profiles}
+        onClose={() => setMoveTournamentTarget(null)}
+        onConfirmMove={handleMoveTournament}
       />
 
       <ConfirmDialog

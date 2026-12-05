@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -49,6 +50,7 @@ interface TournamentsViewProps {
   ) => void;
   onToggleTournamentStatus: (tournamentId: string) => void;
   onRequestDeleteTournament: (tournament: Tournament) => void;
+  onRequestMoveTournament?: (tournament: Tournament) => void;
   onOpenShare: (payload: SharePayload) => void;
   onOpenArchive?: () => void;
 }
@@ -74,6 +76,7 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
   onUpdateMatchScore,
   onToggleTournamentStatus,
   onRequestDeleteTournament,
+  onRequestMoveTournament,
   onOpenShare,
   onOpenArchive,
 }) => {
@@ -504,7 +507,7 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onOpenRoster()}
@@ -525,6 +528,16 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
                   : 'Відновити'}
               </span>
             </button>
+            {onRequestMoveTournament && (
+              <button
+                type="button"
+                onClick={() => onRequestMoveTournament(activeTournament)}
+                className="min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <ArrowRightLeft className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>Перенести</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowHistory((v) => !v)}
@@ -607,6 +620,17 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
                         {t.status === 'active' ? 'Активний' : 'Завершений'}
                       </div>
                     </button>
+                    {onRequestMoveTournament && (
+                      <button
+                        type="button"
+                        onClick={() => onRequestMoveTournament(t)}
+                        aria-label={`Перенести турнір ${t.title}`}
+                        title="Перенести в інший профіль"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors shrink-0"
+                      >
+                        <ArrowRightLeft className="h-4 w-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onRequestDeleteTournament(t)}
