@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Check, Copy, Share2, X } from 'lucide-react';
 import type {
   CumulativeTeamStat,
+  PermanentTeam,
   Player,
   SportPreset,
   StatsPeriodFilter,
@@ -13,11 +14,13 @@ import {
   calculateTeamDualRating,
   formatCumulativeStatsAsText,
 } from '../domain/standings';
+import { buildShareFileName, formatShortDate } from '../domain/presets';
 import type { SharePayload } from './ShareModal';
 
 interface StatsViewProps {
   tournaments: Tournament[];
   players: Player[];
+  permanentTeams?: PermanentTeam[];
   presets: SportPreset[];
   onOpenShare: (payload: SharePayload) => void;
 }
@@ -59,6 +62,7 @@ function formatRating(val: number): string {
 export const StatsView: React.FC<StatsViewProps> = ({
   tournaments,
   players,
+  permanentTeams = [],
   presets,
   onOpenShare,
 }) => {
@@ -113,8 +117,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const teamStats = useMemo(
     () =>
-      calculateCumulativeTeamStats(tournaments, sportFilter, periodFilter),
-    [tournaments, sportFilter, periodFilter]
+      calculateCumulativeTeamStats(
+        tournaments,
+        sportFilter,
+        periodFilter,
+        new Date(),
+        permanentTeams
+      ),
+    [tournaments, sportFilter, periodFilter, permanentTeams]
   );
 
   const sportLabel = sportFilter === 'all' ? 'Усі види спорту' : sportFilter;
@@ -186,14 +196,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
   };
 
   const handleShareImage = () => {
+    const todayStr = formatShortDate(new Date().toISOString());
+    const kindName =
+      activeTab === 'players'
+        ? 'Рейтинг та статистика гравців'
+        : 'Загальна статистика команд';
     onOpenShare({
       kind: 'stats',
       mode: activeTab,
-      title:
-        activeTab === 'players'
-          ? 'Рейтинг та статистика гравців'
-          : 'Загальна статистика команд',
+      title: kindName,
       subtitle: `${sportLabel} · ${periodLabel}`,
+      dateLabel: todayStr,
       rows: currentRows,
       textSummary: formatCumulativeStatsAsText(
         activeTab,
@@ -201,7 +214,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
         sportLabel,
         periodLabel
       ),
-      fileName: `tablo-stats-${activeTab}`,
+      fileName: buildShareFileName(
+        kindName,
+        todayStr,
+        sportFilter === 'all' ? undefined : sportFilter
+      ),
     });
   };
 

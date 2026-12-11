@@ -26,7 +26,7 @@ import {
   getTournamentTeamsRegularPlayersMap,
   type TeamDualRating,
 } from '../domain/standings';
-import { formatShortDate } from '../domain/presets';
+import { buildShareFileName, formatShortDate } from '../domain/presets';
 import type { SharePayload } from './ShareModal';
 
 interface TournamentsViewProps {
@@ -304,18 +304,24 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
 
   const handleOpenStandingsShare = () => {
     if (!activeTournament) return;
+    const dateLabel = formatShortDate(activeTournament.createdAt);
     const tieLabel =
       activeTournament.tiebreaker === 'diff_first'
         ? 'Різниця → Особисті'
         : 'Особисті → Різниця';
     onOpenShare({
       kind: 'standings',
-      title: activeTournament.title,
-      subtitle: `${activeTournament.sportName} · ${formatShortDate(activeTournament.createdAt)} · ${tieLabel}`,
+      title: `Турнірна таблиця · ${activeTournament.title}`,
+      subtitle: `${activeTournament.sportName} · ${dateLabel} · ${tieLabel}`,
+      dateLabel,
       rows: standings,
       teamPlayersMap: teamRegularPlayersMap,
       textSummary: formatStandingsAsText(activeTournament, standings, players),
-      fileName: `tablo-${activeTournament.id}`,
+      fileName: buildShareFileName(
+        'Турнірна таблиця',
+        dateLabel,
+        activeTournament.title
+      ),
     });
   };
 
@@ -333,10 +339,12 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
 
   const handleOpenPlayedMatchesShare = () => {
     if (!activeTournament || playedMatches.length === 0) return;
+    const dateLabel = formatShortDate(activeTournament.createdAt);
     onOpenShare({
       kind: 'matches',
-      title: `${activeTournament.title} · Зіграні матчі`,
-      subtitle: `${activeTournament.sportName} · ${formatShortDate(activeTournament.createdAt)} · ${playedMatches.length} матч.`,
+      title: `Зіграні матчі · ${activeTournament.title}`,
+      subtitle: `${activeTournament.sportName} · ${dateLabel} · ${playedMatches.length} матч.`,
+      dateLabel,
       rows: playedMatches.map((m) => ({
         id: m.id,
         matchNumber: m.matchNumber,
@@ -347,7 +355,11 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
         awayScore: m.awayScore!,
       })),
       textSummary: formatPlayedMatchesAsText(activeTournament, playedMatches),
-      fileName: `tablo-matches-${activeTournament.id}`,
+      fileName: buildShareFileName(
+        'Зіграні матчі',
+        dateLabel,
+        activeTournament.title
+      ),
     });
   };
 
@@ -365,16 +377,22 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
 
   const handleOpenPlayersShare = () => {
     if (!activeTournament || tournamentPlayerRows.length === 0) return;
+    const dateLabel = formatShortDate(activeTournament.createdAt);
     onOpenShare({
       kind: 'tournamentPlayers',
-      title: `${activeTournament.title} · Гравці`,
-      subtitle: `${activeTournament.sportName} · ${formatShortDate(activeTournament.createdAt)} · ${tournamentPlayerRows.length} гравц.`,
+      title: `Результати гравців · ${activeTournament.title}`,
+      subtitle: `${activeTournament.sportName} · ${dateLabel} · ${tournamentPlayerRows.length} гравц.`,
+      dateLabel,
       rows: tournamentPlayerRows,
       textSummary: formatTournamentPlayersAsText(
         activeTournament,
         tournamentPlayerRows
       ),
-      fileName: `tablo-players-${activeTournament.id}`,
+      fileName: buildShareFileName(
+        'Результати гравців',
+        dateLabel,
+        activeTournament.title
+      ),
     });
   };
 

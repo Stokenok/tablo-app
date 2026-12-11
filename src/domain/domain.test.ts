@@ -16,7 +16,9 @@ import {
   formatPlayedMatchesAsText,
   getTournamentPlayerRows,
   getTournamentTeamRegularPlayers,
+  syncTournamentTeamNames,
 } from './standings';
+import { buildShareFileName } from './presets';
 import { mergeAppData, moveTournamentToProfile } from './merge';
 import { migrateAppData } from '../storage/db';
 import type { AppData, Player, Round, Tournament, TournamentTeam } from '../types';
@@ -994,6 +996,88 @@ test('moveTournamentToProfile moves tournament out of source profile completely 
   assert.equal(switched.activeProfileId, 'prof-basketball');
   assert.equal(switched.activeTournamentId, 't-moved');
 });
+
+test('syncTournamentTeamNames and migrateAppData update stale tournament team names when permanent team was renamed', () => {
+  const rawV2 = {
+    version: 2,
+    profiles: [
+      { id: 'prof-basketball', name: 'Баскетбол', sportName: 'Баскетбол', defaultPresetId: 'preset-basketball', createdAt: '2026-12-01T10:00:00.000Z' },
+    ],
+    activeProfileId: 'prof-basketball',
+    presets: [],
+    players: [],
+    permanentTeams: [
+      { id: 'pt-vlada', profileId: 'prof-basketball', name: 'Flash', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'pt-other', profileId: 'prof-basketball', name: 'Сокіл', createdAt: '2026-12-01T10:00:00.000Z' },
+    ],
+    tournaments: [
+      {
+        id: 't-1',
+        profileId: 'prof-basketball',
+        title: 'Вечірній баскет',
+        createdAt: '2026-12-05T18:00:00.000Z',
+        sportPresetId: 'preset-basketball',
+        sportName: 'Баскетбол',
+        winPoints: 2,
+        drawPoints: 1,
+        lossPoints: 0,
+        tiebreaker: 'diff_first',
+        teams: [
+          { id: 'tm-vlada', name: 'Команда Влади', permanentTeamId: 'pt-vlada', members: [] },
+          { id: 'tm-other', name: 'Сокіл', permanentTeamId: 'pt-other', members: [] },
+        ],
+        rounds: [
+          {
+            roundNumber: 1,
+            matches: [
+              { id: 'm1', matchNumber: 1, roundNumber: 1, homeTeamId: 'tm-vlada', awayTeamId: 'tm-other', homeScore: 25, awayScore: 18 },
+            ],
+          },
+        ],
+        status: 'completed',
+      },
+    ],
+    activeTournamentId: 't-1',
+    settings: { theme: 'light', googleClientId: '', askProfileOnLaunch: true },
+  };
+
+  const migrated = migrateAppData(rawV2);
+  assert.equal(migrated.tournaments[0].teams[0].name, 'Flash');
+
+  const standings = calculateStandings(migrated.tournaments[0]);
+  assert.equal(standings[0].teamName, 'Flash');
+
+  const teamStats = calculateCumulativeTeamStats(
+    migrated.tournaments,
+    'all',
+    'all',
+    new Date(),
+    migrated.permanentTeams
+  );
+  assert.equal(teamStats[0].teamName, 'Flash');
+
+  const syncedDirect = syncTournamentTeamNames(
+    rawV2.tournaments as Tournament[],
+    rawV2.permanentTeams
+  );
+  assert.equal(syncedDirect[0].teams[0].name, 'Flash');
+});
+
+test('buildShareFileName formats descriptive image name and date safely', () => {
+  assert.equal(
+    buildShareFileName('Рейтинг та статистика гравців', '11.12.2026'),
+    'Рейтинг та статистика гравців — 11.12.2026'
+  );
+  assert.equal(
+    buildShareFileName('Турнірна таблиця', '05.12.2026', 'Четвер • 28.11 • Баскетбол'),
+    'Турнірна таблиця (Четвер • 28.11 • Баскетбол) — 05.12.2026'
+  );
+  assert.equal(
+    buildShareFileName('Статистика/гравців:тест', '11.12.2026'),
+    'Статистика-гравців-тест — 11.12.2026'
+  );
+});
+
 
 
 

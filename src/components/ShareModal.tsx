@@ -7,12 +7,14 @@ import type {
   StandingRow,
   TournamentPlayerRow,
 } from '../types';
+import { formatShortDate, sanitizeShareFileName } from '../domain/presets';
 
 export type SharePayload =
   | {
       kind: 'standings';
       title: string;
       subtitle: string;
+      dateLabel?: string;
       rows: StandingRow[];
       teamPlayersMap?: Record<string, string[]>;
       textSummary: string;
@@ -23,6 +25,7 @@ export type SharePayload =
       mode: 'players' | 'teams';
       title: string;
       subtitle: string;
+      dateLabel?: string;
       rows: Array<CumulativePlayerStat | CumulativeTeamStat>;
       textSummary: string;
       fileName: string;
@@ -31,6 +34,7 @@ export type SharePayload =
       kind: 'tournamentPlayers';
       title: string;
       subtitle: string;
+      dateLabel?: string;
       rows: TournamentPlayerRow[];
       textSummary: string;
       fileName: string;
@@ -39,6 +43,7 @@ export type SharePayload =
       kind: 'matches';
       title: string;
       subtitle: string;
+      dateLabel?: string;
       rows: Array<{
         id: string;
         matchNumber: number;
@@ -65,6 +70,22 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
 
   if (!payload) return null;
 
+  const safeFileName =
+    sanitizeShareFileName(payload.fileName) ||
+    `Табло — ${formatShortDate(new Date().toISOString())}`;
+  const cardDateLabel =
+    payload.dateLabel ?? formatShortDate(new Date().toISOString());
+  const cardKindLabel =
+    payload.kind === 'standings'
+      ? 'Табло · Турнірна таблиця'
+      : payload.kind === 'matches'
+        ? 'Табло · Зіграні матчі'
+        : payload.kind === 'tournamentPlayers'
+          ? 'Табло · Результати гравців'
+          : payload.mode === 'players'
+            ? 'Табло · Статистика гравців'
+            : 'Табло · Статистика команд';
+
   const generateDataUrl = async (): Promise<string> => {
     if (!cardRef.current) throw new Error('Картка недоступна');
     return toPng(cardRef.current, {
@@ -80,10 +101,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
     try {
       const dataUrl = await generateDataUrl();
       const link = document.createElement('a');
-      link.download = `${payload.fileName}.png`;
+      link.download = `${safeFileName}.png`;
       link.href = dataUrl;
       link.click();
-      setStatusMsg('Зображення PNG збережено.');
+      setStatusMsg(`Зображення «${safeFileName}.png» збережено.`);
     } catch {
       setStatusMsg('Не вдалося згенерувати зображення.');
     } finally {
@@ -98,7 +119,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
       const dataUrl = await generateDataUrl();
       const res = await fetch(dataUrl);
       const blob = await res.blob();
-      const file = new File([blob], `${payload.fileName}.png`, {
+      const file = new File([blob], `${safeFileName}.png`, {
         type: 'image/png',
       });
 
@@ -117,10 +138,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
       } else {
         // Fallback: direct PNG download
         const link = document.createElement('a');
-        link.download = `${payload.fileName}.png`;
+        link.download = `${safeFileName}.png`;
         link.href = dataUrl;
         link.click();
-        setStatusMsg('Web Share недоступний — файл PNG завантажено.');
+        setStatusMsg(`Файл «${safeFileName}.png» завантажено.`);
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
@@ -177,15 +198,15 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
             <div className="flex items-end justify-between gap-4 pb-4 border-b border-slate-800">
               <div>
                 <p className="text-xs font-semibold tracking-wider uppercase text-blue-400">
-                  Табло · Підсумки
+                  {cardKindLabel}
                 </p>
                 <h4 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
                   {payload.title}
                 </h4>
                 <p className="mt-1 text-xs text-slate-400">{payload.subtitle}</p>
               </div>
-              <div className="text-right text-xs text-slate-400 font-mono-nums">
-                {new Date().toLocaleDateString('uk-UA')}
+              <div className="text-right text-xs text-slate-400 font-mono-nums shrink-0">
+                {cardDateLabel}
               </div>
             </div>
 
@@ -299,7 +320,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 text-sm">
-                  {payload.rows.slice(0, 18).map((row, idx) => (
+                  {payload.rows.map((row, idx) => (
                     <tr key={row.playerId}>
                       <td className="py-2 pr-2 font-mono-nums font-bold text-slate-400">
                         {idx + 1}
@@ -352,7 +373,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 text-sm">
-                  {payload.rows.slice(0, 12).map((row, idx) => {
+                  {payload.rows.map((row, idx) => {
                     const name = 'playerName' in row ? row.playerName : row.teamName;
                     return (
                       <tr key={'playerId' in row ? row.playerId : row.teamKey}>
@@ -396,7 +417,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
 
         <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            {statusMsg ?? 'Чиста PNG-картка готова для надсилання в Telegram або Viber.'}
+            {statusMsg ?? `Назва файлу: «${safeFileName}.png»`}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button

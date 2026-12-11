@@ -2,6 +2,7 @@ import type {
   CumulativePlayerStat,
   CumulativeTeamStat,
   Match,
+  PermanentTeam,
   Player,
   StandingRow,
   StatsPeriodFilter,
@@ -432,13 +433,44 @@ export function calculateCumulativePlayerStats(
     });
 }
 
+export function syncTournamentTeamNames(
+  tournaments: Tournament[],
+  permanentTeams: PermanentTeam[]
+): Tournament[] {
+  if (permanentTeams.length === 0) return tournaments;
+  const teamNameById = new Map(
+    permanentTeams.map((pt) => [pt.id, pt.name.trim()])
+  );
+  let changed = false;
+  const next = tournaments.map((t) => {
+    let tChanged = false;
+    const nextTeams = t.teams.map((tm) => {
+      if (!tm.permanentTeamId) return tm;
+      const latestName = teamNameById.get(tm.permanentTeamId);
+      if (latestName && latestName !== tm.name) {
+        tChanged = true;
+        return { ...tm, name: latestName };
+      }
+      return tm;
+    });
+    if (!tChanged) return t;
+    changed = true;
+    return { ...t, teams: nextTeams };
+  });
+  return changed ? next : tournaments;
+}
+
 export function calculateCumulativeTeamStats(
   tournaments: Tournament[],
   sportFilter: string = 'all',
   periodFilter: StatsPeriodFilter = 'all',
-  now: Date = new Date()
+  now: Date = new Date(),
+  permanentTeams: PermanentTeam[] = []
 ): CumulativeTeamStat[] {
   const filtered = filterTournamentsForStats(tournaments, sportFilter, periodFilter, now);
+  const permNameById = new Map(
+    permanentTeams.map((pt) => [pt.id, pt.name.trim()])
+  );
   const teamMap = new Map<
     string,
     {
@@ -462,8 +494,11 @@ export function calculateCumulativeTeamStats(
     for (const row of standings) {
       if (row.played === 0) continue;
       const tTeam = teamById.get(row.teamId);
+      const resolvedPermName = tTeam?.permanentTeamId
+        ? permNameById.get(tTeam.permanentTeamId)
+        : undefined;
       // Group by normalized team name (or permanentTeamId if matched)
-      const normalizedName = row.teamName.trim();
+      const normalizedName = (resolvedPermName || row.teamName).trim();
       const key = tTeam?.permanentTeamId
         ? `perm:${tTeam.permanentTeamId}`
         : `name:${normalizedName.toLowerCase()}`;

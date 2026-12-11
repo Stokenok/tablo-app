@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, Pencil, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type {
   Player,
   TeamMemberParticipation,
@@ -41,6 +41,8 @@ export const RosterEditorModal: React.FC<RosterEditorModalProps> = ({
   );
   const [oneOffName, setOneOffName] = useState('');
   const [saveOneOffToDb, setSaveOneOffToDb] = useState(true);
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [playerSort, setPlayerSort] = useState<'alpha_asc' | 'alpha_desc' | 'default'>('alpha_asc');
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editingMemberName, setEditingMemberName] = useState('');
   const [pendingTransfer, setPendingTransfer] = useState<{
@@ -65,6 +67,7 @@ export const RosterEditorModal: React.FC<RosterEditorModalProps> = ({
     }
     setEditingMemberId(null);
     setPendingTransfer(null);
+    setPlayerSearch('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTeamId]);
 
@@ -101,6 +104,27 @@ export const RosterEditorModal: React.FC<RosterEditorModalProps> = ({
   }
 
   const activeDbPlayers = playersDb.filter((p) => p.isActive);
+  const searchLower = playerSearch.trim().toLowerCase();
+  const visibleDbPlayers = (() => {
+    const filtered = searchLower
+      ? activeDbPlayers.filter(
+          (p) =>
+            p.name.toLowerCase().includes(searchLower) ||
+            (p.note ?? '').toLowerCase().includes(searchLower)
+        )
+      : [...activeDbPlayers];
+    if (playerSort === 'alpha_asc') {
+      return filtered.sort((a, b) =>
+        a.name.localeCompare(b.name, 'uk', { sensitivity: 'base' })
+      );
+    }
+    if (playerSort === 'alpha_desc') {
+      return filtered.sort((a, b) =>
+        b.name.localeCompare(a.name, 'uk', { sensitivity: 'base' })
+      );
+    }
+    return filtered;
+  })();
   const dbNameById = new Map(playersDb.map((p) => [p.id, p.name]));
 
   const updateTeamMembers = (
@@ -602,17 +626,52 @@ export const RosterEditorModal: React.FC<RosterEditorModalProps> = ({
               </form>
 
               {/* Pick from DB */}
-              <div>
-                <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2.5">
-                  Додати з бази гравців
-                </h3>
+              <div className="space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Додати з бази гравців
+                  </h3>
+                  {activeDbPlayers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:w-44">
+                        <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={playerSearch}
+                          onChange={(e) => setPlayerSearch(e.target.value)}
+                          placeholder="Пошук гравця..."
+                          aria-label="Пошук гравця для додавання в команду"
+                          className="w-full min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 pl-8 pr-2.5 text-xs text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                      <select
+                        aria-label="Сортування гравців для додавання"
+                        value={playerSort}
+                        onChange={(e) =>
+                          setPlayerSort(
+                            e.target.value as 'alpha_asc' | 'alpha_desc' | 'default'
+                          )
+                        }
+                        className="min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100"
+                      >
+                        <option value="alpha_asc">За алфавітом (А → Я)</option>
+                        <option value="alpha_desc">За алфавітом (Я → А)</option>
+                        <option value="default">За порядком у базі</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
                 {activeDbPlayers.length === 0 ? (
                   <p className="text-xs text-slate-500">
                     Немає активних гравців у базі.
                   </p>
+                ) : visibleDbPlayers.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    За запитом «{playerSearch}» гравців не знайдено.
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {activeDbPlayers.map((player) => {
+                    {visibleDbPlayers.map((player) => {
                       const inCurrentTeam = activeTeam.members.some(
                         (m) => m.playerId === player.id
                       );

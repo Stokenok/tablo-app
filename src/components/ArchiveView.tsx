@@ -24,7 +24,7 @@ import {
   getTournamentPlayerRows,
   getTournamentTeamsRegularPlayersMap,
 } from '../domain/standings';
-import { formatShortDate } from '../domain/presets';
+import { buildShareFileName, formatShortDate } from '../domain/presets';
 import type { SharePayload } from './ShareModal';
 
 interface ArchiveViewProps {
@@ -136,10 +136,12 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
     };
 
     const handleShareStandings = () => {
+      const dateLabel = formatShortDate(selectedTournament.createdAt);
       onOpenShare({
         kind: 'standings',
-        title: selectedTournament.title,
-        subtitle: `${selectedTournament.sportName} · ${formatShortDate(selectedTournament.createdAt)}`,
+        title: `Турнірна таблиця · ${selectedTournament.title}`,
+        subtitle: `${selectedTournament.sportName} · ${dateLabel}`,
+        dateLabel,
         rows: standings,
         teamPlayersMap: teamRegularPlayersMap,
         textSummary: formatStandingsAsText(
@@ -147,7 +149,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           standings,
           players
         ),
-        fileName: `tablo-${selectedTournament.id}`,
+        fileName: buildShareFileName(
+          'Турнірна таблиця',
+          dateLabel,
+          selectedTournament.title
+        ),
       });
     };
 
@@ -166,10 +172,12 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
 
     const handleShareMatches = () => {
       if (playedMatches.length === 0) return;
+      const dateLabel = formatShortDate(selectedTournament.createdAt);
       onOpenShare({
         kind: 'matches',
-        title: `${selectedTournament.title} · Зіграні матчі`,
-        subtitle: `${selectedTournament.sportName} · ${formatShortDate(selectedTournament.createdAt)} · ${playedMatches.length} матч.`,
+        title: `Зіграні матчі · ${selectedTournament.title}`,
+        subtitle: `${selectedTournament.sportName} · ${dateLabel} · ${playedMatches.length} матч.`,
+        dateLabel,
         rows: playedMatches.map((m) => ({
           id: m.id,
           matchNumber: m.matchNumber,
@@ -180,7 +188,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           awayScore: m.awayScore!,
         })),
         textSummary: formatPlayedMatchesAsText(selectedTournament, playedMatches),
-        fileName: `tablo-matches-${selectedTournament.id}`,
+        fileName: buildShareFileName(
+          'Зіграні матчі',
+          dateLabel,
+          selectedTournament.title
+        ),
       });
     };
 
@@ -202,16 +214,22 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
 
     const handleSharePlayers = () => {
       if (playerStatsInTournament.length === 0) return;
+      const dateLabel = formatShortDate(selectedTournament.createdAt);
       onOpenShare({
         kind: 'tournamentPlayers',
-        title: `${selectedTournament.title} · Гравці`,
-        subtitle: `${selectedTournament.sportName} · ${formatShortDate(selectedTournament.createdAt)} · ${playerStatsInTournament.length} гравц.`,
+        title: `Результати гравців · ${selectedTournament.title}`,
+        subtitle: `${selectedTournament.sportName} · ${dateLabel} · ${playerStatsInTournament.length} гравц.`,
+        dateLabel,
         rows: playerStatsInTournament,
         textSummary: formatTournamentPlayersAsText(
           selectedTournament,
           playerStatsInTournament
         ),
-        fileName: `tablo-players-${selectedTournament.id}`,
+        fileName: buildShareFileName(
+          'Результати гравців',
+          dateLabel,
+          selectedTournament.title
+        ),
       });
     };
 

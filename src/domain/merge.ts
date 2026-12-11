@@ -10,6 +10,7 @@ import type {
   TournamentTeam,
 } from '../types';
 import { BUILT_IN_PRESETS } from './presets';
+import { syncTournamentTeamNames } from './standings';
 
 export interface MergeSummary {
   addedProfiles: number;
@@ -364,6 +365,8 @@ export function mergeAppData(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
+  const syncedTournaments = syncTournamentTeamNames(tournaments, permanentTeams);
+
   return {
     merged: {
       ...localData,
@@ -372,7 +375,7 @@ export function mergeAppData(
       presets,
       players,
       permanentTeams,
-      tournaments,
+      tournaments: syncedTournaments,
     },
     summary,
   };

@@ -95,9 +95,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   }, [tournaments, players]);
 
   const teamStatsByKey = useMemo(() => {
-    const rows = calculateCumulativeTeamStats(tournaments);
+    const rows = calculateCumulativeTeamStats(
+      tournaments,
+      'all',
+      'all',
+      new Date(),
+      permanentTeams
+    );
     return new Map(rows.map((r) => [r.teamKey, r]));
-  }, [tournaments]);
+  }, [tournaments, permanentTeams]);
 
   const sortedPlayers = useMemo(() => {
     const q = playerQuery.trim().toLowerCase();

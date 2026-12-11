@@ -96,3 +96,24 @@ export function formatDateTime(isoString: string): string {
   const min = String(date.getMinutes()).padStart(2, '0');
   return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
 }
+
+export function sanitizeShareFileName(raw: string): string {
+  return raw
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildShareFileName(
+  kindLabel: string,
+  dateLabel: string,
+  detail?: string
+): string {
+  const cleanKind = kindLabel.trim();
+  const cleanDate = dateLabel.trim();
+  const cleanDetail = detail?.trim();
+  const base = cleanDetail
+    ? `${cleanKind} (${cleanDetail}) — ${cleanDate}`
+    : `${cleanKind} — ${cleanDate}`;
+  return sanitizeShareFileName(base);
+}

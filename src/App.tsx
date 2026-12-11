@@ -713,12 +713,37 @@ export default function App() {
   };
 
   const handleUpdatePermanentTeam = (id: string, name: string) => {
-    setAppData((prev) => ({
-      ...prev,
-      permanentTeams: prev.permanentTeams.map((t) =>
-        t.id === id ? { ...t, name } : t
-      ),
-    }));
+    const clean = name.trim();
+    if (!clean) return;
+    setAppData((prev) => {
+      const oldTeam = prev.permanentTeams.find((t) => t.id === id);
+      const oldLower = oldTeam?.name.trim().toLowerCase();
+      return {
+        ...prev,
+        permanentTeams: prev.permanentTeams.map((t) =>
+          t.id === id ? { ...t, name: clean } : t
+        ),
+        tournaments: prev.tournaments.map((tour) => ({
+          ...tour,
+          teams: tour.teams.map((tm) => {
+            const matchesById = tm.permanentTeamId === id;
+            const matchesLegacyByName =
+              !tm.permanentTeamId &&
+              oldLower &&
+              tour.profileId === oldTeam?.profileId &&
+              tm.name.trim().toLowerCase() === oldLower;
+            if (matchesById || matchesLegacyByName) {
+              return {
+                ...tm,
+                name: clean,
+                permanentTeamId: tm.permanentTeamId ?? id,
+              };
+            }
+            return tm;
+          }),
+        })),
+      };
+    });
   };
 
   const handleRequestDeletePermanentTeam = (team: PermanentTeam) => {
@@ -942,6 +967,7 @@ export default function App() {
           <StatsView
             tournaments={profileTournaments}
             players={profilePlayers}
+            permanentTeams={profilePermanentTeams}
             presets={appData.presets}
             onOpenShare={(payload) => setSharePayload(payload)}
           />

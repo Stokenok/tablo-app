@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { BUILT_IN_PRESETS, DEFAULT_PROFILES } from '../domain/presets';
 import { generateNextRound } from '../domain/scheduler';
+import { syncTournamentTeamNames } from '../domain/standings';
 
 const STORAGE_KEY = 'tablo_app_data_v1';
 const IDB_NAME = 'tablo_offline_db';
@@ -259,7 +260,7 @@ export function migrateAppData(raw: unknown): AppData {
           ? t.profileId
           : fallbackProfileId,
     }));
-    const tournaments = (
+    const rawTournaments = (
       Array.isArray(input.tournaments) ? input.tournaments : []
     ).map((t) => ({
       ...t,
@@ -268,6 +269,7 @@ export function migrateAppData(raw: unknown): AppData {
           ? t.profileId
           : fallbackProfileId,
     }));
+    const tournaments = syncTournamentTeamNames(rawTournaments, permanentTeams);
 
     return {
       version: 2,
